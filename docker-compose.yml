@@ -1,19 +1,4 @@
 services:
-  app:
-    build: .
-    ports:
-      - "8000:8000"
-    env_file:
-      - .env
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    volumes:
-      - ./app:/app/app
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-
   postgres:
     image: postgres:16-alpine
     environment:
@@ -42,6 +27,80 @@ services:
       timeout: 5s
       retries: 5
 
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: rabbit
+      RABBITMQ_DEFAULT_PASS: rabbit
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  auth-service:
+    build: ./auth-service
+    env_file: ./auth-service/.env
+    ports:
+      - "8001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    volumes:
+      - ./auth-service/app:/app/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
+ 
+  catalog-service:
+    build: ./catalog-service
+    env_file: ./catalog-service/.env
+    ports:
+      - "8002:8002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    volumes:
+      - ./catalog-service/app:/app/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8002 --reload
+
+  order-service:
+    build: ./order-service
+    env_file: ./order-service/.env
+    ports:
+      - "8003:8003"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    volumes:
+      - ./order-service/app:/app/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8003 --reload
+
+  api-gateway:
+    build: ./api-gateway
+    env_file: ./api-gateway/.env
+    ports:
+      - "8000:8000"
+    depends_on:
+      - auth-service
+      - catalog-service
+      - order-service
+    volumes:
+      - ./api-gateway/app:/app/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  
+
 volumes:
   postgres_data:
   redis_data:
+  rabbitmq_data
