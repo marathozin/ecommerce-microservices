@@ -11,20 +11,12 @@ from app.config import settings
 from app.database import Base
 
 from app.users.models import User
-from app.categories.models import Category
-from app.products.models import Product, ProductImage
-from app.orders.models import Order, OrderProduct
 
-print(settings.database_url)
 
-# this is the Alembic Config object, which provides
-# access to the values within the .ini file in use.
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url)
 
-# Interpret the config file for Python logging.
-# This line sets up loggers basically.
-if config.config_file_name is not None:
+if config.config_file_name:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
@@ -60,7 +52,6 @@ async def run_async_migrations() -> None:
         poolclass=pool.NullPool,
     )
     async with connectable.connect() as connection:
-        # run_sync выполняет синхронную функцию в асинхронном окружении
         await connection.run_sync(do_run_migrations)
     await connectable.dispose()
 

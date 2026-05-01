@@ -20,3 +20,14 @@ class TokenResponse(BaseModel):
 
 class RefreshRequest(BaseModel):
     refresh_token: str
+
+
+class TokenVerifyRequest(BaseModel):
+    token: str
+ 
+ 
+class TokenVerifyResponse(BaseModel):
+    user_id: int
+    role: str
+    is_active: bool
+

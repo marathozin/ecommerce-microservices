@@ -5,11 +5,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from app.orders.models import Order
-
 
 class UserRole(str, enum.Enum):
     admin = "admin"
@@ -29,4 +24,3 @@ class User(Base):
     role: Mapped[UserRole] = mapped_column(
         Enum(UserRole), default=UserRole.customer, nullable=False
     )
-    orders: Mapped[list["Order"]] = relationship("Order", back_populates="user")
