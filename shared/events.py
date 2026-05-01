@@ -2,7 +2,7 @@
 Shared event contracts between microservices.
 All services import from this module to stay in sync.
 """
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from pydantic import BaseModel
 
@@ -39,7 +39,7 @@ class OrderCreatedEvent(BaseModel):
 
     def __init__(self, **data):
         if "created_at" not in data:
-            data["created_at"] = datetime.utcnow()
+            data["created_at"] = datetime.now(timezone.utc)
         super().__init__(**data)
 
 
