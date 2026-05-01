@@ -2,6 +2,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.exceptions import ConflictException, NotFoundException
+from app.messaging import publish
 from app.users.models import User
 from app.users.schemas import UserUpdate, UserAdminUpdate
 
@@ -46,4 +47,16 @@ async def admin_update_user(
     user = await get_user_by_id(session, user_id)
     if not user:
         raise NotFoundException("User not found")
-    return await update_user(session, user, data)
+    
+    was_active = user.is_active
+    user = await update_user(session, user, data)
+
+    # Publish event if user was deactivated
+    if was_active and not user.is_active:
+        await publish(
+            exchange_name="auth",
+            routing_key="user.deactivated",
+            payload={"user_id": user.id},
+        )
+
+    return user
