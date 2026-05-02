@@ -3,14 +3,15 @@ from pydantic import BaseModel
 from app.orders.models import OrderStatus
 
 
-class OrderProductCreate(BaseModel):
+class OrderItemCreate(BaseModel):
     product_id: int
     quantity: int
+    price_at_purchase: float
 
 
 class OrderCreate(BaseModel):
     shipping_address: str
-    items: list[OrderProductCreate]
+    items: list[OrderItemCreate]
 
 
 class OrderStatusUpdate(BaseModel):
@@ -31,6 +32,7 @@ class OrderResponse(BaseModel):
     user_id: int
     status: OrderStatus
     shipping_address: str
+    rejection_reason: str | None
     created_at: datetime
     updated_at: datetime
     order_products: list[OrderProductResponse] = []
