@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from app.categories.models import Category
-    from app.orders.models import OrderProduct
 
 
 class Product(Base):
@@ -48,9 +47,6 @@ class Product(Base):
     )
     images: Mapped[list["ProductImage"]] = relationship(
         "ProductImage", back_populates="product", cascade="all, delete-orphan"
-    )
-    order_products: Mapped[list["OrderProduct"]] = relationship(
-        "OrderProduct", back_populates="product"
     )
 
 

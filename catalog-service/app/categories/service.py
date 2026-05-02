@@ -11,18 +11,8 @@ from app.common.exceptions import (
 )
 
 
-async def get_category_by_id(
-    session: AsyncSession, category_id: int, load_children: bool = False
-) -> Category | None:
-    query = select(Category).where(Category.id == category_id)
-    if load_children:
-        query = query.options(selectinload(Category.children))
-    result = await session.execute(query)
-    return result.scalar_one_or_none()
-
-
 async def get_all_categories(session: AsyncSession) -> list[Category]:
-    "Return all catteogories with childern eagerly loaded"
+    "Return all categories with childern eagerly loaded"
     result = await session.execute(
         select(Category).options(selectinload(Category.children))
     )
@@ -32,6 +22,14 @@ async def get_all_categories(session: AsyncSession) -> list[Category]:
 def build_tree(categories: list[Category]) -> list[Category]:
     """Return only root categories"""
     return [c for c in categories if c.parent_id is None]
+
+
+async def get_category_by_id(
+    session: AsyncSession, category_id: int
+) -> Category | None:
+    query = select(Category).where(Category.id == category_id)
+    result = await session.execute(query)
+    return result.scalar_one_or_none()
 
 
 async def create_category(session: AsyncSession, data: CategoryCreate) -> Category:
@@ -69,13 +67,9 @@ async def update_category(
                 f'Category with slug "{update_data['slug']}" already exists'
             )
 
-    if "parent_id" in update_data and update_data["parent_id"]:
-        if update_data["parent_id"] == category_id:
-            raise BadRequestException("Category cannot be its own parent")
-        parent = await get_category_by_id(session, update_data["parent_id"])
-        if not parent:
-            raise NotFoundException("Parent category not found")
-
+    if  update_data.get("parent_id") == category_id:
+        raise BadRequestException("Category cannot be its own parent")
+    
     for field, value in update_data.items():
         setattr(category, field, value)
 

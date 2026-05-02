@@ -14,8 +14,7 @@ from app.products import service
 from app.products.schemas import ProductResponse, ProductCreate, ProductUpdate
 from app.database import get_async_session
 from app.redis import get_redis
-from app.users.models import User
-from app.auth.dependecies import require_admin
+
 
 router = APIRouter(prefix="/products", tags=["Products"])
 
@@ -48,7 +47,6 @@ async def create_product(
     body: ProductCreate,
     session: AsyncSession = Depends(get_async_session),
     redis=Depends(get_redis),
-    _: User = Depends(require_admin),
 ):
     return await service.create_product(session, redis, body)
 
@@ -59,7 +57,6 @@ async def update_product(
     body: ProductUpdate,
     session: AsyncSession = Depends(get_async_session),
     redis=Depends(get_redis),
-    _: User = Depends(require_admin),
 ):
     return await service.update_product(session, redis, product_id, body)
 
@@ -69,6 +66,5 @@ async def delete_product(
     product_id: int,
     session: AsyncSession = Depends(get_async_session),
     redis=Depends(get_redis),
-    _: User = Depends(require_admin),
 ):
     await service.delete_product(session, redis, product_id)

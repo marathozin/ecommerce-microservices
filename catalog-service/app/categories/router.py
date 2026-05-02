@@ -9,8 +9,6 @@ from app.categories.schemas import (
     CategoryTreeResponse,
 )
 from app.database import get_async_session
-from app.users.models import User
-from app.auth.dependecies import require_admin
 
 router = APIRouter(prefix="/categories", tags=["Categories"])
 
@@ -26,7 +24,6 @@ async def list_categories(session: AsyncSession = Depends(get_async_session)):
 async def create_category(
     body: CategoryCreate,
     session: AsyncSession = Depends(get_async_session),
-    _: User = Depends(require_admin),
 ):
     return await service.create_category(session, body)
 
@@ -36,7 +33,6 @@ async def update_category(
     category_id: int,
     body: CategoryUpdate,
     session: AsyncSession = Depends(get_async_session),
-    _: User = Depends(require_admin),
 ):
     return await service.update_category(session, category_id, body)
 
@@ -45,6 +41,5 @@ async def update_category(
 async def delete_category(
     category_id: int,
     session: AsyncSession = Depends(get_async_session),
-    _: User = Depends(require_admin),
 ):
     await service.delete_category(session, category_id)
