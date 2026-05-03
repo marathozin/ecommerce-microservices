@@ -1,17 +1,6 @@
-# E-Commerce API
+# E-Commerce Microservices API
 
-REST API интернет-магазина на FastAPI. Монолитная архитектура с модульной структурой, готовая к декомпозиции на микросервисы.
-
-## Стек
-
-- **FastAPI** - веб-фреймворк
-- **SQLAlchemy 2.0** (async) + **asyncpg** - работа с БД
-- **PostgreSQL** - основная база данных
-- **Redis** - кэш каталога товаров, хранение refresh-токенов, blacklist access-токенов
-- **Alembic** - миграции
-- **PyJWT** + **pwdlib** - аутентификация и хэширование паролей
-- **Pydantic v2** - валидация данных
-- **Docker Compose** - оркестрация сервисов
+REST API интернет-магазина на базе микросервисной архитектуры. Сервисы общаются через RabbitMQ (асинхронно) и HTTP через API Gateway (синхронно).
 
 ## Возможности
 
@@ -24,25 +13,57 @@ REST API интернет-магазина на FastAPI. Монолитная а
 - Кэширование каталога в Redis
 - Изменение остатков при создании и отмене заказа
 
+## Стек
+
+- **FastAPI** - веб-фреймворк
+- **SQLAlchemy 2.0** (async) + **asyncpg** - работа с БД
+- **PostgreSQL** - основная база данных
+- **RabbitMQ** — асинхронное общение между сервисами
+- **Redis** - кэш каталога товаров, хранение refresh-токенов, blacklist access-токенов
+- **Alembic** - миграции
+- **PyJWT** + **pwdlib** - аутентификация и хэширование паролей
+- **httpx** — HTTP-клиент в api-gateway
+- **aio-pika** — asyncio-клиент для RabbitMQ
+- **Pydantic v2** - валидация данных
+- **Docker Compose** - оркестрация сервисов
+
+## События RabbitMQ
+
+| Событие | Producer | Consumer | Описание |
+|---|---|---|---|
+| `order.created` | order-service | catalog-service | Проверка остатков после создания заказа |
+| `order.confirmed` | catalog-service | order-service | Остатки списаны, заказ подтверждён |
+| `order.rejected` | catalog-service | order-service | Недостаточно остатков, заказ отклонён |
+| `order.cancelled` | order-service | catalog-service | Восстановление остатков при отмене |
+| `user.deactivated` | auth-service | order-service | Отмена активных заказов деактивированного пользователя |
+
 
 ## Быстрый старт
 
-### Через Docker Compose
+### Требования
+
+- Docker и Docker Compose
+
+#### Запуск
 
 ```bash
-git clone https://github.com/your-username/ecommerce-microservices.git
+git clone https://github.com/marathozin/ecommerce-microservices.git
 cd ecommerce-microservices
-
-cp .env.example .env
 
 docker compose up --build -d
 ```
 
-Применить миграции:
+### Миграции
 
 ```bash
-docker compose exec app alembic revision --autogenerate -m "init"
-docker compose exec app alembic upgrade head
+# auth-service
+docker compose exec auth-service alembic upgrade head
+
+# catalog-service
+docker compose exec catalog-service alembic upgrade head
+
+# order-service
+docker compose exec order-service alembic upgrade head
 ```
 
 API доступен на `http://localhost:8000`  
@@ -66,46 +87,140 @@ alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
+### Документация
+```
+API Gateway:        http://localhost:8000/docs
+Auth Service:       http://localhost:8001/docs
+Catalog Service:    http://localhost:8002/docs
+Order Service:      http://localhost:8003/docs
+```
+
+## Переменные окружения
+
+Каждый сервис имеет свой `.env` файл. Ниже ключевые переменные.
+
+**auth-service/.env**
+```env
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=postgres
+POSTGRES_DB=db_auth
+POSTGRES_HOST=postgres
+RABBITMQ_URL=amqp://rabbit:rabbit@rabbitmq:5672/
+JWT_SECRET_KEY=change-in-production
+JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
+JWT_REFRESH_TOKEN_EXPIRE_DAYS=7
+```
+
+**catalog-service/.env**
+```env
+POSTGRES_DB=db_catalog
+REDIS_HOST=redis
+RABBITMQ_URL=amqp://rabbit:rabbit@rabbitmq:5672/
+```
+
+**order-service/.env**
+```env
+POSTGRES_DB=db_orders
+RABBITMQ_URL=amqp://rabbit:rabbit@rabbitmq:5672/
+```
+
+**api-gateway/.env**
+```env
+AUTH_SERVICE_URL=http://auth-service:8001
+CATALOG_SERVICE_URL=http://catalog-service:8002
+ORDER_SERVICE_URL=http://order-service:8003
+```
+
 ## API
 
-Полная документация доступна в Swagger UI по адресу `/docs` после запуска.
+Все запросы идут через Gateway на `http://localhost:8000`.
 
-| Метод | URL | Описание |
-|---|---|---|
-| POST | `/api/v1/auth/register` | Регистрация |
-| POST | `/api/v1/auth/login` | Логин |
-| POST | `/api/v1/auth/refresh` | Обновление токена |
-| POST | `/api/v1/auth/logout` | Логаут |
-| GET | `/api/v1/users/me` | Свой профиль |
-| PATCH | `/api/v1/users/me` | Обновить профиль |
-| GET | `/api/v1/users/` | Список пользователей |
-| PATCH | `/api/v1/users/{id}` | Редактировать пользователя |
-| GET | `/api/v1/categories/` | Дерево категорий |
-| POST | `/api/v1/categories/` | Создать категорию |
-| PATCH | `/api/v1/categories/{id}` | Редактировать категорию |
-| DELETE | `/api/v1/categories/{id}` | Удалить категорию |
-| GET | `/api/v1/products/` | Список товаров |
-| GET | `/api/v1/products/{id}` | Товар по ID |
-| POST | `/api/v1/products/` | Создать товар |
-| PATCH | `/api/v1/products/{id}` | Редактировать товар |
-| DELETE | `/api/v1/products/{id}` | Удалить товар (soft) |
-| GET | `/api/v1/orders/` | Список заказов |
-| GET | `/api/v1/orders/{id}` | Заказ по ID |
-| POST | `/api/v1/orders/` | Создать заказ |
-| PATCH | `/api/v1/orders/{id}/status` | Сменить статус заказа |
-| DELETE | `/api/v1/orders/{id}` | Отменить заказ |
+### Аутентификация
+
+| Метод | URL |
+|---|---|
+| POST | `/api/v1/auth/register` |
+| POST | `/api/v1/auth/login` |
+| POST | `/api/v1/auth/refresh` |
+| POST | `/api/v1/auth/logout` |
+
+### Пользователи
+
+| Метод | URL |
+|---|---|
+| GET | `/api/v1/users/me` |
+| PATCH | `/api/v1/users/me` |
+| GET | `/api/v1/users/` |
+| GET | `/api/v1/users/{id}` |
+| PATCH | `/api/v1/users/{id}` |
+
+### Категории
+
+| Метод | URL |
+|---|---|
+| GET | `/api/v1/categories/` |
+| POST | `/api/v1/categories/` |
+| PATCH | `/api/v1/categories/{id}` |
+| DELETE | `/api/v1/categories/{id}` |
+
+### Товары
+
+| Метод | URL |
+|---|---|
+| GET | `/api/v1/products/` |
+| GET | `/api/v1/products/{id}` |
+| POST | `/api/v1/products/` |
+| PATCH | `/api/v1/products/{id}` |
+| DELETE | `/api/v1/products/{id}` |
+
+### Заказы
+
+| Метод | URL |
+|---|---|
+| GET | `/api/v1/orders/` |
+| GET | `/api/v1/orders/{id}` |
+| POST | `/api/v1/orders/` |
+| PATCH | `/api/v1/orders/{id}/status` |
+| DELETE | `/api/v1/orders/{id}` |
+
+### Авторизация
+
+Все защищённые запросы требуют заголовок:
+```
+Authorization: Bearer <access_token>
+```
+Gateway проверяет токен через auth-service и инжектирует в downstream запросы заголовки `X-User-Id`, `X-User-Role`, `X-User-Active`.
 
 ## Тесты
 
+Каждый сервис тестируется изолированно. RabbitMQ мокается, Redis заменяется на FakeRedis.
+
+### Требования
+
 ```bash
-# Создать тестовую БД
-createdb ecommerce_test
-
-# Настроить .env.test (скопировать из .env и сменить POSTGRES_DB)
-cp .env.example .env.test
-
-# Запустить тесты
-pytest
+# Создать тестовые БД
+createdb db_auth_test
+createdb db_catalog_test
+createdb db_orders_test
 ```
 
-Тесты используют PostgreSQL в отдельной БД и FakeRedis.
+### Запуск
+
+```bash
+# Установить зависимости и запустить тесты для каждого сервиса
+cd auth-service
+pip install -r requirements.txt
+pytest
+
+cd ../catalog-service
+pip install -r requirements.txt
+pytest
+
+cd ../order-service
+pip install -r requirements.txt
+pytest
+
+cd ../api-gateway
+pip install -r requirements.txt
+pytest
+```
