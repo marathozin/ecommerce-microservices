@@ -142,3 +142,49 @@ async def cancel_order(
             ],
         },
     )
+
+
+async def apply_order_confirmed(session: AsyncSession, order_id: int) -> None:
+    order = await _get_order(session, order_id)
+    if order and order.status == OrderStatus.pending:
+        order.status = OrderStatus.confirmed
+        await session.commit()
+
+
+async def apply_order_rejected(
+    session: AsyncSession, order_id: int, reason: str
+) -> None:
+    order = await _get_order(session, order_id)
+    if order and order.status == OrderStatus.pending:
+        order.status = OrderStatus.rejected
+        order.rejection_reason = reason
+        await session.commit()
+
+
+async def cancel_orders_for_user(session: AsyncSession, user_id: int) -> None:
+    """Called when user.deactivated event received."""
+    result = await session.execute(
+        select(Order)
+        .options(selectinload(Order.order_products))
+        .where(
+            Order.user_id == user_id,
+            Order.status.in_([OrderStatus.pending, OrderStatus.confirmed]),
+        )
+    )
+    orders = list(result.scalars().unique())
+
+    for order in orders:
+        order.status = OrderStatus.cancelled
+        await publish(
+            exchange_name="orders",
+            routing_key="order.cancelled",
+            payload={
+                "order_id": order.id,
+                "items": [
+                    {"product_id": op.product_id, "quantity": op.quantity}
+                    for op in order.order_products
+                ],
+            },
+        )
+
+    await session.commit()

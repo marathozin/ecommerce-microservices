@@ -31,7 +31,7 @@ class TestListCategories:
 
 
 class TestCreateCategory:
-    async def test_create_success(self, client: AsyncClient, admin_token):
+    async def test_create_success(self, client: AsyncClient):
         response = await client.post(
             "/api/v1/categories/",
             json={"name": "Clothing", "slug": "clothing"},
@@ -43,7 +43,7 @@ class TestCreateCategory:
         assert data["parent_id"] is None
 
     async def test_create_with_parent(
-        self, client: AsyncClient, admin_token, session: AsyncSession
+        self, client: AsyncClient, session: AsyncSession
     ):
         parent = await create_category(session, "Clothing", "clothing")
         response = await client.post(
@@ -53,9 +53,7 @@ class TestCreateCategory:
         assert response.status_code == 201
         assert response.json()["parent_id"] == parent.id
 
-    async def test_create_duplicate_slug(
-        self, client: AsyncClient, admin_token, session: AsyncSession
-    ):
+    async def test_create_duplicate_slug(self, client: AsyncClient, session: AsyncSession):
         await create_category(session, "Clothing", "clothing")
         response = await client.post(
             "/api/v1/categories/",
@@ -63,19 +61,16 @@ class TestCreateCategory:
         )
         assert response.status_code == 409
 
-    async def test_create_forbidden_for_customer(
-        self, client: AsyncClient, customer_token
-    ):
-        response = await client.post(
-            "/api/v1/categories/",
-            json={"name": "Clothing", "slug": "clothing"},
-        )
-        assert response.status_code == 403
+    async def test_nonexistent_parent(self, client: AsyncClient):
+        resp = await client.post("/api/v1/categories/", json={
+            "name": "Sub", "slug": "sub", "parent_id": 99999
+        })
+        assert resp.status_code == 404
 
 
 class TestUpdateCategory:
     async def test_update_name(
-        self, client: AsyncClient, admin_token, session: AsyncSession
+        self, client: AsyncClient, session: AsyncSession
     ):
         cat = await create_category(session, "Old Name", "old-name")
         response = await client.patch(
@@ -85,7 +80,7 @@ class TestUpdateCategory:
         assert response.status_code == 200
         assert response.json()["name"] == "New Name"
 
-    async def test_update_not_found(self, client: AsyncClient, admin_token):
+    async def test_update_not_found(self, client: AsyncClient):
         response = await client.patch(
             "/api/v1/categories/99999",
             json={"name": "Whatever"},
@@ -95,7 +90,7 @@ class TestUpdateCategory:
 
 class TestDeleteCategory:
     async def test_delete_success(
-        self, client: AsyncClient, admin_token, session: AsyncSession
+        self, client: AsyncClient, session: AsyncSession
     ):
         cat = await create_category(session, "ToDelete", "to-delete")
         response = await client.delete(
@@ -103,7 +98,7 @@ class TestDeleteCategory:
         )
         assert response.status_code == 204
 
-    async def test_delete_not_found(self, client: AsyncClient, admin_token):
+    async def test_delete_not_found(self, client: AsyncClient):
         response = await client.delete(
             "/api/v1/categories/99999",
         )

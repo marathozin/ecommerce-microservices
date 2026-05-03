@@ -30,7 +30,7 @@ class TestCreateOrder:
     async def test_success_publishes_event(self, client: AsyncClient):
         with patch("app.orders.service.publish", new_callable=AsyncMock) as mock_pub:
             resp = await client.post(
-                "/api/v1/orders",
+                "/api/v1/orders/",
                 json=ORDER_BODY,
                 headers=CUSTOMER_HEADERS,
             )
@@ -47,14 +47,14 @@ class TestCreateOrder:
 
     async def test_empty_items_rejected(self, client: AsyncClient):
         resp = await client.post(
-            "/api/v1/orders",
+            "/api/v1/orders/",
             json={"shipping_address": "Moscow", "items": []},
             headers=CUSTOMER_HEADERS,
         )
         assert resp.status_code == 400
 
     async def test_unauthorized_without_headers(self, client: AsyncClient):
-        resp = await client.post("/api/v1/orders", json=ORDER_BODY)
+        resp = await client.post("/api/v1/orders/", json=ORDER_BODY)
         assert resp.status_code == 422  # missing required headers
 
 
@@ -65,7 +65,7 @@ class TestListOrders:
         await create_order_in_db(session, user_id=1)   # customer
         await create_order_in_db(session, user_id=2)   # admin
 
-        resp = await client.get("/api/v1/orders", headers=CUSTOMER_HEADERS)
+        resp = await client.get("/api/v1/orders/", headers=CUSTOMER_HEADERS)
         assert resp.status_code == 200
         assert resp.json()["total"] == 1
 
@@ -74,15 +74,15 @@ class TestListOrders:
     ):
         await create_order_in_db(session, user_id=1)
         await create_order_in_db(session, user_id=2)
-
-        resp = await client.get("/api/v1/orders", headers=ADMIN_HEADERS)
+        
+        resp = await client.get("/api/v1/orders/", headers=ADMIN_HEADERS)
         assert resp.json()["total"] == 2
 
     async def test_pagination(self, client: AsyncClient, session: AsyncSession):
         for _ in range(3):
             await create_order_in_db(session, user_id=1)
 
-        resp = await client.get("/api/v1/orders?limit=2&offset=0", headers=CUSTOMER_HEADERS)
+        resp = await client.get("/api/v1/orders/?limit=2&offset=0", headers=CUSTOMER_HEADERS)
         assert len(resp.json()["items"]) == 2
         assert resp.json()["total"] == 3
 

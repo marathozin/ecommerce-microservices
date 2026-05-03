@@ -26,6 +26,22 @@ async def engine():
     await engine.dispose()
 
 
+@pytest_asyncio.fixture(scope="function", autouse=True)
+async def clean_state(engine):
+    from app.auth import router as auth_router
+    auth_router._blacklist.clear()
+    auth_router._refresh_store.clear()
+
+    yield
+
+    async with engine.begin() as conn:
+        for table in reversed(Base.metadata.sorted_tables):
+            await conn.execute(table.delete())
+
+    auth_router._blacklist.clear()
+    auth_router._refresh_store.clear()
+
+
 @pytest_asyncio.fixture
 async def session(engine):
     session_maker = async_sessionmaker(

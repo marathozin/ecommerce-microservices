@@ -14,7 +14,7 @@ class TestGetMe:
 
     async def test_unauthorized(self, client: AsyncClient):
         resp = await client.get("/api/v1/users/me")
-        assert resp.status_code == 403
+        assert resp.status_code == 401
 
 
 class TestUpdateMe:

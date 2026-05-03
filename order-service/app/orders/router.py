@@ -38,7 +38,7 @@ async def get_orders(
     user: tuple = Depends(_parse_user),
 ):
     user_id, role, _ = user
-    orders, total = await service.get_orders(session, is_admin=(role == "admin"), limit=limit, offset=offset)
+    orders, total = await service.get_orders(session, user_id, is_admin=(role == "admin"), limit=limit, offset=offset)
     return PaginatedResponse(items=orders, total=total, limit=limit, offset=offset)
 
 
@@ -58,8 +58,8 @@ async def create_order(
     session: AsyncSession = Depends(get_async_session),
     user: tuple = Depends(_parse_user),
 ):
-    user_id, role, _ = user
-    return await service.create_order(session, body, user_id, is_admin=(role == 'admin'))
+    user_id, _, _ = user
+    return await service.create_order(session, body, user_id)
 
 
 @router.patch("/{order_id}/status", response_model=OrderResponse)

@@ -16,6 +16,11 @@ async def get_current_user(
     session: AsyncSession = Depends(get_async_session),
 ) -> User:
     token = credentials.credentials
+
+    from app.auth.router import _blacklist
+    if token in _blacklist:
+        raise UnauthorizedException("Token has been revoked")
+    
     payload = decode_token(token)
 
     if payload.get("type") != "access":
