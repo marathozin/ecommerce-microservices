@@ -1,0 +1,3 @@
+CREATE DATABASE db_auth;
+CREATE DATABASE db_catalog;
+CREATE DATABASE db_orders;
