@@ -92,9 +92,16 @@ class TestLogout:
         assert resp.status_code == 204
 
     async def test_token_blacklisted_after_logout(self, client: AsyncClient, customer_token):
-        await client.post("/api/v1/auth/logout", headers=auth_headers(customer_token))
-        resp = await client.get("/api/v1/users/me", headers=auth_headers(customer_token))
-        assert resp.status_code == 401
+        await client.post(
+            "/api/v1/auth/logout",
+            headers=auth_headers(customer_token),
+        )
+        # Token should now be rejected
+        response = await client.get(
+            "/api/v1/users/me",
+            headers=auth_headers(customer_token),
+        )
+        assert response.status_code == 401
 
 
 class TestVerify:

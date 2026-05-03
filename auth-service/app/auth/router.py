@@ -4,24 +4,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import service
 from app.auth.schemas import (
-    RegisterRequest,
-    LoginRequest,
-    RefreshRequest,
-    TokenResponse,
+    LoginRequest, 
+    RefreshRequest, 
+    RegisterRequest, 
+    TokenResponse, 
     TokenVerifyRequest,
     TokenVerifyResponse
 )
-from app.database import get_async_session
+
 from app.common.exceptions import UnauthorizedException
+from app.database import get_async_session
+from app.redis import get_redis
 from app.users.schemas import UserResponse
 from app.users.service import get_user_by_id
 
-
 router = APIRouter(prefix="/auth", tags=["Auth"])
 bearer_scheme = HTTPBearer()
-
-_refresh_store: dict[int, str] = {}
-_blacklist: set[str] = set()
 
 
 @router.post("/register", response_model=UserResponse, status_code=201)
@@ -39,6 +37,7 @@ async def register(
 async def login(
     body: LoginRequest,
     session: AsyncSession = Depends(get_async_session),
+    redis=Depends(get_redis),
 ):
     user = await service.get_user_by_email(session, body.email)
     if not user or not service.verify_password(body.password, user.hashed_password):
@@ -48,8 +47,7 @@ async def login(
 
     access_token = service.create_access_token(user.id)
     refresh_token = service.create_refresh_token(user.id)
-
-    _refresh_store[user.id] = refresh_token
+    await service.save_refresh_token(redis, user.id, refresh_token)
 
     return TokenResponse(access_token=access_token, refresh_token=refresh_token)
 
@@ -58,6 +56,7 @@ async def login(
 async def refresh(
     body: RefreshRequest,
     session: AsyncSession = Depends(get_async_session),
+    redis=Depends(get_redis),
 ):
     payload = service.decode_token(body.refresh_token)
 
@@ -65,21 +64,18 @@ async def refresh(
         raise UnauthorizedException("Invalid token type")
 
     user_id = int(payload["sub"])
-    if _refresh_store.get(user_id) != body.refresh_token:
-        raise UnauthorizedException("Refresh token is invalid or expired")
 
-    if _refresh_store.get(user_id) != body.refresh_token:
+    if not await service.verify_refresh_token(redis, user_id, body.refresh_token):
         raise UnauthorizedException("Refresh token is invalid or expired")
 
     from app.users.service import get_user_by_id
-
     user = await get_user_by_id(session, user_id)
     if not user or not user.is_active:
         raise UnauthorizedException("User not found or inactive")
 
     access_token = service.create_access_token(user_id)
     refresh_token = service.create_refresh_token(user_id)
-    _refresh_store[user_id] = refresh_token
+    await service.save_refresh_token(redis, user_id, refresh_token)
 
     return TokenResponse(access_token=access_token, refresh_token=refresh_token)
 
@@ -87,31 +83,38 @@ async def refresh(
 @router.post("/logout", status_code=204)
 async def logout(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    redis=Depends(get_redis),
 ):
     token = credentials.credentials
     payload = service.decode_token(token)
     user_id = int(payload["sub"])
-    _blacklist.add(token)
-    _refresh_store.pop(user_id, None)
+
+    await service.blacklist_access_token(redis, token)
+    await service.revoke_refresh_token(redis, user_id)
 
 
 @router.post("/verify", response_model=TokenVerifyResponse)
 async def verify_token(
     body: TokenVerifyRequest,
     session: AsyncSession = Depends(get_async_session),
+    redis=Depends(get_redis),
 ):
     """Internal endpoint — called by api-gateway to validate tokens."""
-    if body.token in _blacklist:
-        raise UnauthorizedException("Token has been revoked")
- 
+    
     payload = service.decode_token(body.token)
+
     if payload.get("type") != "access":
         raise UnauthorizedException("Invalid token type")
- 
-    user = await get_user_by_id(session, int(payload["sub"]))
-    if not user:
-        raise UnauthorizedException("User not found")
- 
+
+    if await service.is_token_blacklisted(redis, body.token):
+        raise UnauthorizedException("Token has been revoked")
+
+    user_id = int(payload["sub"])
+
+    user = await get_user_by_id(session, user_id)
+    if not user or not user.is_active:
+        raise UnauthorizedException("User not found or inactive")
+
     return TokenVerifyResponse(
         user_id=user.id,
         role=user.role.value,

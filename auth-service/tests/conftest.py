@@ -2,12 +2,15 @@ from unittest.mock import AsyncMock, patch
 
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from fakeredis.aioredis import FakeRedis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.config import Settings
 from app.database import Base
 from app.users.models import User, UserRole
 from app.auth.service import hash_password
+
+from app.redis import get_redis
 
 test_settings = Settings(_env_file=".env.test")
 
@@ -26,22 +29,6 @@ async def engine():
     await engine.dispose()
 
 
-@pytest_asyncio.fixture(scope="function", autouse=True)
-async def clean_state(engine):
-    from app.auth import router as auth_router
-    auth_router._blacklist.clear()
-    auth_router._refresh_store.clear()
-
-    yield
-
-    async with engine.begin() as conn:
-        for table in reversed(Base.metadata.sorted_tables):
-            await conn.execute(table.delete())
-
-    auth_router._blacklist.clear()
-    auth_router._refresh_store.clear()
-
-
 @pytest_asyncio.fixture
 async def session(engine):
     session_maker = async_sessionmaker(
@@ -51,13 +38,24 @@ async def session(engine):
         yield s
 
 
-@pytest_asyncio.fixture(scope="function")
-async def client(engine):
+@pytest_asyncio.fixture
+async def fake_redis():
+    redis = FakeRedis(decode_responses=True)
+    yield redis
+    await redis.flushall()
+    await redis.aclose()
+
+
+@pytest_asyncio.fixture
+async def client(engine, fake_redis):
     maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
     async def override_session():
         async with maker() as s:
             yield s
+
+    async def override_redis():
+        return fake_redis
 
     # Mock RabbitMQ so tests don't need a real broker
     with patch("app.messaging.connect", new_callable=AsyncMock), \
@@ -66,7 +64,9 @@ async def client(engine):
 
         from app.main import app
         from app.database import get_async_session
+
         app.dependency_overrides[get_async_session] = override_session
+        app.dependency_overrides[get_redis] = override_redis
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
             yield ac
