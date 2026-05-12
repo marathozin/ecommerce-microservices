@@ -105,6 +105,10 @@ POSTGRES_USER=postgres
 POSTGRES_PASSWORD=postgres
 POSTGRES_DB=db_auth
 POSTGRES_HOST=postgres
+
+REDIS_HOST=redis
+REDIS_PORT=6379
+
 RABBITMQ_URL=amqp://rabbit:rabbit@rabbitmq:5672/
 JWT_SECRET_KEY=change-in-production
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
@@ -210,17 +214,17 @@ createdb db_orders_test
 # Установить зависимости и запустить тесты для каждого сервиса
 cd auth-service
 pip install -r requirements.txt
-pytest
+python -m pytest
 
 cd ../catalog-service
 pip install -r requirements.txt
-pytest
+python -m pytest
 
 cd ../order-service
 pip install -r requirements.txt
-pytest
+python -m pytest
 
 cd ../api-gateway
 pip install -r requirements.txt
-pytest
+python -m pytest
 ```
