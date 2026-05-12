@@ -10,6 +10,8 @@ from app.database import async_session_maker
 from app.messaging import publish
 from app.products.models import Product
 
+from shared.events import RoutingKey, Exchange
+
 logger = logging.getLogger(__name__)
 
 
@@ -34,8 +36,8 @@ async def handle_order_created(payload: dict) -> None:
             if not product:
                 logger.warning("Order %s rejected: product %s not found", order_id, item["product_id"])
                 await publish(
-                    exchange_name="catalog",
-                    routing_key="order.rejected",
+                    exchange_name=Exchange.CATALOG,
+                    routing_key=RoutingKey.ORDER_REJECTED,
                     payload={
                         "order_id": order_id,
                         "reason": f"Product {item['product_id']} not found or inactive",
@@ -48,8 +50,8 @@ async def handle_order_created(payload: dict) -> None:
                     "Order %s rejected: insufficient stock for product %s", order_id, product.id
                 )
                 await publish(
-                    exchange_name="catalog",
-                    routing_key="order.rejected",
+                    exchange_name=Exchange.CATALOG,
+                    routing_key=RoutingKey.ORDER_REJECTED,
                     payload={
                         "order_id": order_id,
                         "reason": (
@@ -68,8 +70,8 @@ async def handle_order_created(payload: dict) -> None:
 
         logger.info("Order %s confirmed, stock decremented", order_id)
         await publish(
-            exchange_name="catalog",
-            routing_key="order.confirmed",
+            exchange_name=Exchange.CATALOG,
+            routing_key=RoutingKey.ORDER_CONFIRMED,
             payload={"order_id": order_id},
         )
 

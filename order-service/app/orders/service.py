@@ -22,6 +22,8 @@ from app.common.exceptions import (
 
 from app.messaging import publish
 
+from shared.events import RoutingKey, Exchange
+
 
 async def _get_order(session: AsyncSession, order_id: int) -> Order | None:
     result = await session.execute(
@@ -86,8 +88,8 @@ async def create_order(
 
     # Publish event - catalog-service will validate stock and confirm/reject
     await publish(
-        exchange_name="orders",
-        routing_key="order.created",
+        exchange_name=Exchange.ORDERS,
+        routing_key=RoutingKey.ORDER_CREATED,
         payload={
             "order_id": order.id,
             "user_id": user_id,
@@ -132,8 +134,8 @@ async def cancel_order(
 
     # Notify catalog-service to restore stock
     await publish(
-        exchange_name="orders",
-        routing_key="order.cancelled",
+        exchange_name=Exchange.ORDERS,
+        routing_key=RoutingKey.ORDER_CANCELLED,
         payload={
             "order_id": order.id,
             "items": [
@@ -176,8 +178,8 @@ async def cancel_orders_for_user(session: AsyncSession, user_id: int) -> None:
     for order in orders:
         order.status = OrderStatus.cancelled
         await publish(
-            exchange_name="orders",
-            routing_key="order.cancelled",
+            exchange_name=Exchange.ORDERS,
+            routing_key=RoutingKey.ORDER_CANCELLED,
             payload={
                 "order_id": order.id,
                 "items": [

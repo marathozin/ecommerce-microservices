@@ -6,6 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.categories.models import Category
 from app.products.models import Product
 
+from shared.events import RoutingKey, Exchange
+
 PAYLOAD = {
     "title": "Ceramic Coffee Mug",
     "slug": "coffee-mug",
@@ -147,8 +149,8 @@ class TestMessagingHandlers:
             })
 
             mock_pub.assert_awaited_once_with(
-                exchange_name="catalog",
-                routing_key="order.confirmed",
+                exchange_name=Exchange.CATALOG,
+                routing_key=RoutingKey.ORDER_CONFIRMED,
                 payload={"order_id": 1},
             )
             await session.refresh(product)

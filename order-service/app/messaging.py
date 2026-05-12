@@ -7,6 +7,8 @@ from aio_pika.abc import AbstractIncomingMessage
 
 from app.config import settings
 
+from shared.events import RoutingKey, Exchange
+
 logger = logging.getLogger(__name__)
 
 _connection: aio_pika.RobustConnection | None = None
@@ -25,13 +27,13 @@ async def connect() -> None:
 
     # Queue: order-service listens for catalog responses
     catalog_queue = await _channel.declare_queue("order.catalog_responses", durable=True)
-    await catalog_queue.bind(catalog_exchange, routing_key="order.confirmed")
-    await catalog_queue.bind(catalog_exchange, routing_key="order.rejected")
+    await catalog_queue.bind(catalog_exchange, routing_key=RoutingKey.ORDER_CONFIRMED)
+    await catalog_queue.bind(catalog_exchange, routing_key=RoutingKey.ORDER_REJECTED)
     await catalog_queue.consume(_on_catalog_event)
 
     # Queue: order-service listens for auth events
     auth_queue = await _channel.declare_queue("order.auth_events", durable=True)
-    await auth_queue.bind(auth_exchange, routing_key="user.deactivated")
+    await auth_queue.bind(auth_exchange, routing_key=RoutingKey.USER_DEACTIVATED)
     await auth_queue.consume(_on_auth_event)
 
     logger.info("RabbitMQ connected (order-service)")

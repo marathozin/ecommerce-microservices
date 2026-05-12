@@ -6,6 +6,8 @@ from app.messaging import publish
 from app.users.models import User
 from app.users.schemas import UserUpdate, UserAdminUpdate
 
+from shared.events import RoutingKey, Exchange
+
 
 async def get_user_by_id(session: AsyncSession, user_id: int) -> User | None:
     result = await session.execute(select(User).where(User.id == user_id))
@@ -54,8 +56,8 @@ async def admin_update_user(
     # Publish event if user was deactivated
     if was_active and not user.is_active:
         await publish(
-            exchange_name="auth",
-            routing_key="user.deactivated",
+            exchange_name=Exchange.AUTH,
+            routing_key=RoutingKey.USER_DEACTIVATED,
             payload={"user_id": user.id},
         )
 

@@ -5,6 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests.conftest import auth_headers
 
+from shared.events import RoutingKey, Exchange
+
 
 class TestGetMe:
     async def test_success(self, client: AsyncClient, customer_token, customer_user):
@@ -64,8 +66,8 @@ class TestAdminUsers:
             assert resp.status_code == 200
             assert resp.json()["is_active"] is False
             mock_publish.assert_awaited_once_with(
-                exchange_name="auth",
-                routing_key="user.deactivated",
+                exchange_name=Exchange.AUTH,
+                routing_key=RoutingKey.USER_DEACTIVATED,
                 payload={"user_id": customer_user.id},
             )
 
