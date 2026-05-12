@@ -27,6 +27,47 @@ REST API интернет-магазина на базе микросервис�
 - **Pydantic v2** - валидация данных
 - **Docker Compose** - оркестрация сервисов
 
+## Архитектура
+
+```mermaid
+graph TB
+    subgraph Services
+        Auth[auth-service]
+        Catalog[catalog-service]
+        Order[order-service]
+    end
+
+    subgraph Databases
+        DB_A[(db_auth)]
+        DB_C[(db_catalog)]
+        DB_O[(db_orders)]
+        Redis[(Redis Cache)]
+    end
+
+    %% Connections to DBs
+    Auth --> DB_A
+    Auth --> Redis
+    Catalog --> DB_C
+    Catalog --> Redis
+    Order --> DB_O
+
+    %% Global Infrastructure
+    Rabbit[[RabbitMQ]]
+    
+    Services <--> Rabbit
+
+    %% Стилизация узлов
+    classDef service fill:#2196F3,stroke:#0b5e9e,stroke-width:2px,color:#fff,font-weight:bold
+    classDef database stroke:#ffffff,stroke-width:2px,color:#fff
+    classDef cache fill:#FF0000,stroke:#7A0210,stroke-width:2px,color:#fff
+    classDef broker fill:#9C27B0,stroke:#4a148c,stroke-width:2px,color:#fff
+
+    class Auth,Catalog,Order service
+    class DB_A,DB_C,DB_O database
+    class Redis cache
+    class Rabbit broker
+```
+
 ## События RabbitMQ
 
 | Событие | Producer | Consumer | Описание |
@@ -36,6 +77,37 @@ REST API интернет-магазина на базе микросервис�
 | `order.rejected` | catalog-service | order-service | Недостаточно остатков, заказ отклонён |
 | `order.cancelled` | order-service | catalog-service | Восстановление остатков при отмене |
 | `user.deactivated` | auth-service | order-service | Отмена активных заказов деактивированного пользователя |
+
+### Схема взаимодействия через события (Event-Driven)
+
+```mermaid
+sequenceDiagram
+    participant Auth as Auth Service
+    participant Order as Order Service
+    participant Catalog as Catalog Service
+    participant Rabbit as RabbitMQ
+
+    Note over Order, Catalog: Создание заказа
+    Order->>Rabbit: order.created (Producer)
+    Rabbit-->>Catalog: order.created (Consumer)
+    
+    alt Товар в наличии
+        Catalog->>Rabbit: order.confirmed (Producer)
+        Rabbit-->>Order: order.confirmed (Consumer)
+    else Товара нет
+        Catalog->>Rabbit: order.rejected (Producer)
+        Rabbit-->>Order: order.rejected (Consumer)
+    end
+
+    Note over Order, Catalog: Отмена заказа
+    Order->>Rabbit: order.cancelled (Producer)
+    Rabbit-->>Catalog: order.cancelled (Consumer)
+
+    Note over Auth, Order: Администрирование
+    Auth->>Rabbit: user.deactivated (Producer)
+    Rabbit-->>Order: user.deactivated (Consumer)
+
+```
 
 
 ## Быстрый старт
