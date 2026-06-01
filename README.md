@@ -1,4 +1,4 @@
-# E-Commerce Microservices API
+# Интернет-магазин на Python
 
 REST API интернет-магазина на базе микросервисной архитектуры. Сервисы общаются через RabbitMQ (асинхронно) и HTTP через API Gateway (синхронно).
 
@@ -119,8 +119,8 @@ sequenceDiagram
 #### Запуск
 
 ```bash
-git clone https://github.com/marathozin/ecommerce-microservices.git
-cd ecommerce-microservices
+git clone https://github.com/marathozin/online-store.git
+cd online-store
 
 docker compose up --build -d
 ```
